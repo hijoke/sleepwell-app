@@ -3,6 +3,7 @@ package com.sleeppulse.app.data.remote
 import android.util.Base64
 import com.sleeppulse.app.data.prefs.SecurePreferencesStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -46,11 +47,13 @@ class GeminiProxyException(message: String, val httpStatus: Int = 0) : IOExcepti
  * 3. OpenAI-Compatible APIs: OpenAI, DeepSeek, Qwen (DashScope), MiniMax, and any Custom OpenAI endpoint
  *    (`Authorization: Bearer`, JSON mode with graceful fallback, SSE streaming, automatic `<think>` tag filter).
  *
- * Enforces HTTPS for all remote hosts (permits `http://` only for localhost/127.0.0.1/10.0.2.2 or private LAN Ollama).
+ * Includes automatic backoff retry + secondary Gemini model fallback on transient HTTP 503/429/502 spikes,
+ * and enforces HTTPS for all remote hosts (permits `http://` only for localhost/127.0.0.1/10.0.2.2 or LAN).
  */
 class GeminiProxyClient(
     private val configProvider: () -> GeminiProxyConfig,
-    private val httpClient: OkHttpClient = defaultHttpClient()
+    private val httpClient: OkHttpClient = defaultHttpClient(),
+    private val retryDelayMs: Long = DEFAULT_RETRY_DELAY_MS
 ) {
     constructor(prefs: SecurePreferencesStore, sharedHttpClient: OkHttpClient = defaultHttpClient()) : this(
         configProvider = {
@@ -216,46 +219,71 @@ class GeminiProxyClient(
             return@flow
         }
 
-        // Gemini Worker or Gemini Direct SSE
-        val payload = buildGeminiPayload(systemPrompt, turns, null, null, thinkingLevel, cleanModel)
-        val reqBuilder = Request.Builder()
-            .url("${cfg.baseUrl}/v1beta/models/$cleanModel:streamGenerateContent?alt=sse")
-            .post(payload.toString().toRequestBody(mediaTypeJson))
-            .header("Content-Type", "application/json")
-            .header("Accept", "text/event-stream")
-        applyGeminiAuthHeader(reqBuilder, cfg)
+        // Gemini Worker or Gemini Direct SSE with automatic retry + fallback on transient 503/429/502 spikes
+        val attemptPlan = buildGeminiAttemptPlan(cleanModel)
+        var lastErrorCode = 0
+        var lastErrorBody = ""
+        var triedFallback = false
 
-        var emittedAny = false
-        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                if (cfg.provider == AiProvider.GEMINI_WORKER && (resp.code == 403 || resp.code == 404)) {
-                    val full = executeGeminiCompletion(cfg, cleanModel, systemPrompt, turns, null, null, thinkingLevel)
-                    emit(full)
-                    return@flow
-                }
-                throw GeminiProxyException(mapHttpError(cfg.provider, resp.code, resp.body?.string().orEmpty()), resp.code)
+        for ((idx, candidateModel) in attemptPlan.withIndex()) {
+            if (idx > 0) {
+                if (candidateModel != cleanModel) triedFallback = true
+                if (retryDelayMs > 0L) delay(retryDelayMs)
             }
-            val reader = resp.body?.charStream()?.buffered()
-                ?: throw GeminiProxyException("Gemini SSE 流为空")
-            var line: String?
-            while (reader.readLine().also { line = it } != null) {
-                val trimmed = line!!.trim()
-                if (!trimmed.startsWith("data:")) continue
-                val dataJson = trimmed.removePrefix("data:").trim()
-                if (dataJson.isEmpty() || dataJson == "[DONE]") continue
-                val chunk = extractGeminiChunkTextOrNull(dataJson)
-                if (!chunk.isNullOrEmpty()) {
-                    emittedAny = true
-                    emit(chunk)
+            val payload = buildGeminiPayload(systemPrompt, turns, null, null, thinkingLevel, candidateModel)
+            val reqBuilder = Request.Builder()
+                .url("${cfg.baseUrl}/v1beta/models/$candidateModel:streamGenerateContent?alt=sse")
+                .post(payload.toString().toRequestBody(mediaTypeJson))
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+            applyGeminiAuthHeader(reqBuilder, cfg)
+
+            var emittedAny = false
+            var shouldTryNext = false
+            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val errBody = resp.body?.string().orEmpty()
+                    if (cfg.provider == AiProvider.GEMINI_WORKER && idx == 0 && (resp.code == 403 || resp.code == 404)) {
+                        val full = executeGeminiCompletion(cfg, cleanModel, systemPrompt, turns, null, null, thinkingLevel)
+                        emit(full)
+                        return@flow
+                    }
+                    if (isTransientRetryCode(resp.code) || (candidateModel != cleanModel && (resp.code == 403 || resp.code == 404))) {
+                        lastErrorCode = resp.code
+                        lastErrorBody = errBody
+                        shouldTryNext = true
+                    } else {
+                        throw GeminiProxyException(mapHttpError(cfg.provider, resp.code, errBody, triedFallback), resp.code)
+                    }
+                } else {
+                    val reader = resp.body?.charStream()?.buffered()
+                        ?: throw GeminiProxyException("Gemini SSE 流为空")
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val trimmed = line!!.trim()
+                        if (!trimmed.startsWith("data:")) continue
+                        val dataJson = trimmed.removePrefix("data:").trim()
+                        if (dataJson.isEmpty() || dataJson == "[DONE]") continue
+                        val chunk = extractGeminiChunkTextOrNull(dataJson)
+                        if (!chunk.isNullOrEmpty()) {
+                            emittedAny = true
+                            emit(chunk)
+                        }
+                    }
                 }
             }
+            if (emittedAny) return@flow
+            if (!shouldTryNext) throw GeminiProxyException("Gemini 流式响应未返回文本内容")
         }
-        if (!emittedAny) throw GeminiProxyException("Gemini 流式响应未返回文本内容")
+        throw GeminiProxyException(
+            mapHttpError(cfg.provider, if (lastErrorCode > 0) lastErrorCode else 503, lastErrorBody, triedFallback),
+            lastErrorCode
+        )
     }.flowOn(Dispatchers.IO)
 
     // ==================== Gemini Protocol Implementation ====================
 
-    private fun executeGeminiCompletion(
+    private suspend fun executeGeminiCompletion(
         cfg: GeminiProxyConfig,
         cleanModel: String,
         systemPrompt: String,
@@ -264,19 +292,47 @@ class GeminiProxyClient(
         responseSchema: JsonObject?,
         thinkingLevel: String?
     ): String {
-        val payload = buildGeminiPayload(systemPrompt, turns, responseMimeType, responseSchema, thinkingLevel, cleanModel)
-        val reqBuilder = Request.Builder()
-            .url("${cfg.baseUrl}/v1beta/models/$cleanModel:generateContent")
-            .post(payload.toString().toRequestBody(mediaTypeJson))
-            .header("Content-Type", "application/json")
-        applyGeminiAuthHeader(reqBuilder, cfg)
+        val attemptPlan = buildGeminiAttemptPlan(cleanModel)
+        var lastCode = 0
+        var lastBody = ""
+        var triedFallback = false
 
-        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-            val rawBody = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw GeminiProxyException(mapHttpError(cfg.provider, resp.code, rawBody), resp.code)
-            return extractGeminiCandidateText(rawBody)
+        for ((idx, candidateModel) in attemptPlan.withIndex()) {
+            if (idx > 0) {
+                if (candidateModel != cleanModel) triedFallback = true
+                if (retryDelayMs > 0L) delay(retryDelayMs)
+            }
+            val payload = buildGeminiPayload(systemPrompt, turns, responseMimeType, responseSchema, thinkingLevel, candidateModel)
+            val reqBuilder = Request.Builder()
+                .url("${cfg.baseUrl}/v1beta/models/$candidateModel:generateContent")
+                .post(payload.toString().toRequestBody(mediaTypeJson))
+                .header("Content-Type", "application/json")
+            applyGeminiAuthHeader(reqBuilder, cfg)
+
+            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                val rawBody = resp.body?.string().orEmpty()
+                if (resp.isSuccessful) {
+                    return extractGeminiCandidateText(rawBody)
+                }
+                if (isTransientRetryCode(resp.code) || (candidateModel != cleanModel && (resp.code == 403 || resp.code == 404))) {
+                    lastCode = resp.code
+                    lastBody = rawBody
+                } else {
+                    throw GeminiProxyException(mapHttpError(cfg.provider, resp.code, rawBody, triedFallback), resp.code)
+                }
+            }
         }
+        throw GeminiProxyException(
+            mapHttpError(cfg.provider, if (lastCode > 0) lastCode else 503, lastBody, triedFallback),
+            lastCode
+        )
     }
+
+    /** Retries the selected Gemini model once, then falls back through secondary allowlisted Gemini models on 503/429 spikes. */
+    private fun buildGeminiAttemptPlan(primaryModel: String): List<String> =
+        listOf(primaryModel, primaryModel) + GEMINI_FALLBACK_MODELS.filter { it != primaryModel }
+
+    private fun isTransientRetryCode(code: Int): Boolean = code == 503 || code == 502 || code == 429
 
     private fun applyGeminiAuthHeader(builder: Request.Builder, cfg: GeminiProxyConfig) {
         if (cfg.provider == AiProvider.GEMINI_DIRECT) {
@@ -362,7 +418,7 @@ class GeminiProxyClient(
 
     // ==================== OpenAI-Compatible Protocol (OpenAI / DeepSeek / Qwen / MiniMax / Custom) ====================
 
-    private fun executeOpenAiCompletion(
+    private suspend fun executeOpenAiCompletion(
         cfg: GeminiProxyConfig,
         cleanModel: String,
         systemPrompt: String,
@@ -384,10 +440,19 @@ class GeminiProxyClient(
             }
         }
 
-        var (code, body) = send(withJsonFormat = jsonMode)
+        var effectiveJsonMode = jsonMode
+        var (code, body) = send(withJsonFormat = effectiveJsonMode)
         // Some reasoning/third-party models reject `response_format: json_object` with 400 -> auto-retry without it
-        if (jsonMode && code == 400) {
+        if (effectiveJsonMode && code == 400) {
+            effectiveJsonMode = false
             val retry = send(withJsonFormat = false)
+            code = retry.first
+            body = retry.second
+        }
+        // Retry once on transient upstream 503/502/504 spike
+        if (code == 503 || code == 502 || code == 504) {
+            if (retryDelayMs > 0L) delay(retryDelayMs)
+            val retry = send(withJsonFormat = effectiveJsonMode)
             code = retry.first
             body = retry.second
         }
@@ -477,15 +542,50 @@ class GeminiProxyClient(
         return GeminiProxyConfig(base, cfg.authToken.trim(), cfg.provider)
     }
 
-    private fun mapHttpError(provider: AiProvider, code: Int, rawBody: String): String = when (code) {
-        401 -> "${provider.shortZh} 鉴权失败（401）：请检查 ${provider.keyLabelZh} 是否正确或已过期。"
-        402 -> "${provider.shortZh} 余额不足（402）：请前往对应平台检查 API 额度。"
-        403 -> "${provider.shortZh} 拒绝访问（403）：请检查密钥权限、地区限制或模型白名单。"
-        404 -> "${provider.shortZh} 接口或模型不存在（404）：请检查 Base URL 与模型名称是否拼写正确。"
-        413 -> "音频或文本负载超出限制（413），请减少单次批量切片数量。"
-        429 -> "${provider.shortZh} 触发限流或额度耗尽（429），请稍后重试。"
-        504 -> "${provider.shortZh} 响应超时（504），请稍后重试。"
-        else -> "${provider.shortZh} 请求失败（HTTP $code）：${rawBody.take(220)}"
+    private fun mapHttpError(
+        provider: AiProvider,
+        code: Int,
+        rawBody: String,
+        triedFallback: Boolean = false
+    ): String {
+        val cleanDetail = extractCleanErrorMessage(rawBody)
+        return when (code) {
+            401 -> "${provider.shortZh} 鉴权失败（401）：请检查 ${provider.keyLabelZh} 是否正确或已过期。"
+            402 -> "${provider.shortZh} 余额不足（402）：请前往对应平台检查 API 额度。"
+            403 -> "${provider.shortZh} 拒绝访问（403）：请检查密钥权限、地区限制或模型白名单。"
+            404 -> "${provider.shortZh} 接口或模型不存在（404）：请检查 Base URL 与模型名称是否拼写正确。"
+            413 -> "音频或文本负载超出限制（413），请减少单次批量切片数量。"
+            429 -> "${provider.shortZh} 触发限流或额度耗尽（429），请稍后重试或切换其他模型。"
+            500, 502 -> "${provider.shortZh} 上游服务临时波动（$code），请稍后重试。"
+            503 -> if (triedFallback) {
+                "${provider.shortZh} 当前高峰拥堵（503），已自动重试并尝试备选模型仍繁忙，请稍后再试或在设置中切换其他 AI。"
+            } else {
+                "${provider.shortZh} 当前访问高峰繁忙（503），请稍后重试或在设置中切换其他模型。"
+            }
+            504 -> "${provider.shortZh} 响应超时（504），请稍后重试。"
+            else -> if (cleanDetail != null) {
+                "${provider.shortZh} 请求失败（HTTP $code）：$cleanDetail"
+            } else {
+                "${provider.shortZh} 请求失败（HTTP $code），请稍后重试。"
+            }
+        }
+    }
+
+    /** Extracts a concise single-line message from JSON error payloads so raw `{ "error": ... }` never floods UI toasts. */
+    private fun extractCleanErrorMessage(rawBody: String): String? {
+        val trimmed = rawBody.trim()
+        if (trimmed.isEmpty()) return null
+        val parsed = runCatching {
+            val root = json.parseToJsonElement(trimmed).jsonObject
+            root["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+                ?: root["message"]?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+        val candidate = (parsed ?: trimmed.takeIf { !it.startsWith("{") && !it.startsWith("<") })
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        return if (candidate.length > 90) candidate.take(87) + "..." else candidate
     }
 
     private fun String.normalizeLineBreaks(): String =
@@ -498,6 +598,12 @@ class GeminiProxyClient(
     }
 
     companion object {
+        private const val DEFAULT_RETRY_DELAY_MS = 850L
+        private val GEMINI_FALLBACK_MODELS = listOf(
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-3.6-flash"
+        )
         private val GEMINI_MODEL_REGEX = Regex("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$")
         private val OPENAI_MODEL_REGEX = Regex("^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$")
         private val THINK_BLOCK_REGEX = Regex("<think>[\\s\\S]*?</think>\\s*", RegexOption.IGNORE_CASE)

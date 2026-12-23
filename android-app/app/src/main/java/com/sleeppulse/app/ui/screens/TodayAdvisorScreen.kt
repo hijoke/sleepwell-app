@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sleeppulse.app.domain.model.AdvisorChatMessage
 import com.sleeppulse.app.domain.model.AdvisorDailyReport
@@ -57,6 +58,7 @@ import com.sleeppulse.app.domain.model.ConfirmationOption
 import com.sleeppulse.app.domain.model.DailyAnalysisResult
 import com.sleeppulse.app.domain.model.DailyHealthRecord
 import com.sleeppulse.app.domain.model.OsaRiskLevel
+import com.sleeppulse.app.domain.model.RecoveryStatus
 import com.sleeppulse.app.domain.model.SubjectiveCheckIn
 import com.sleeppulse.app.domain.model.SymptomRadarLevel
 import com.sleeppulse.app.engine.DeterministicAnalysisEngine
@@ -273,8 +275,13 @@ fun TodayAdvisorScreen(
                             }
                         }
                         if (v2.snoreScore > 0 || v2.osaRiskLevel != OsaRiskLevel.LOW) {
+                            val badgeText = if (v2.snoreScore > 0) {
+                                "鼾声分 ${v2.snoreScore} · 呼吸${v2.osaRiskLevel.displayZh}"
+                            } else {
+                                "血氧/呼吸 · ${v2.osaRiskLevel.displayZh}"
+                            }
                             SignalChip(
-                                text = "鼾声分 ${v2.snoreScore} · 呼吸${v2.osaRiskLevel.displayZh}",
+                                text = badgeText,
                                 bg = if (v2.osaRiskLevel == OsaRiskLevel.HIGH) c.surfaceRose else c.surfaceElevated.copy(alpha = 0.85f),
                                 fg = if (v2.osaRiskLevel == OsaRiskLevel.HIGH) c.statusRed else c.inkPrimary
                             ) { glossaryTopic = GlossaryTopic.SNORE_AND_OSA; showGlossary = true }
@@ -324,7 +331,7 @@ fun TodayAdvisorScreen(
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ScheduleTile("今晚黄金入睡窗", analysis.recommendedBedtimeWindow, c.surfaceSage, Modifier.weight(1f))
-                        ScheduleTile("今日运动负荷", v2.prescriptiveStrainTargetZh?.take(14) ?: analysis.recoveryStatus.actionTagZh, c.surface, Modifier.weight(1f))
+                        ScheduleTile("今日运动负荷", compactStrainLabel(analysis.recoveryStatus), c.surface, Modifier.weight(1f))
                     }
                 }
             }
@@ -541,10 +548,10 @@ private fun MiniMetricBox(label: String, value: String, sub: String, modifier: M
     val c = AppTheme.colors
     Surface(shape = RoundedCornerShape(14.dp), color = c.surfaceElevated.copy(alpha = 0.8f), modifier = modifier) {
         Column(Modifier.padding(10.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = c.inkMuted)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.titleSmall, color = c.inkPrimary, fontWeight = FontWeight.SemiBold)
-            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = c.inkSecondary, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleSmall, color = c.inkPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -554,11 +561,18 @@ private fun ScheduleTile(title: String, value: String, bg: Color, modifier: Modi
     val c = AppTheme.colors
     Surface(shape = RoundedCornerShape(14.dp), color = bg, modifier = modifier) {
         Column(Modifier.padding(11.dp)) {
-            Text(title, style = MaterialTheme.typography.labelMedium, color = c.inkSecondary)
+            Text(title, style = MaterialTheme.typography.labelMedium, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.titleSmall, color = c.inkPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleSmall, color = c.inkPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+private fun compactStrainLabel(status: RecoveryStatus): String = when (status) {
+    RecoveryStatus.GREEN -> "55–80 分 · 正常训练"
+    RecoveryStatus.YELLOW_MAINTAIN -> "35–55 分 · 适中训练"
+    RecoveryStatus.YELLOW_RECOVER -> "15–35 分 · 轻度恢复"
+    RecoveryStatus.RED -> "<20 分 · 休整为主"
 }
 
 private fun formatDuration(min: Int?): String {

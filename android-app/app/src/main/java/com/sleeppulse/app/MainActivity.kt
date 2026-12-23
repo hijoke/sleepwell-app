@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -17,9 +18,11 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,8 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sleeppulse.app.ui.components.CoachChatOverlay
@@ -81,7 +87,12 @@ private fun SleepPulseRootScreen(vm: SleepPulseViewModel) {
     val busy by vm.busy.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
-        vm.snackbarMessage.collect { snackbarHostState.showSnackbar(it) }
+        vm.snackbarMessage.collect { raw ->
+            val concise = raw.replace(Regex("\\s+"), " ").trim().let {
+                if (it.length > 140) it.take(137) + "..." else it
+            }
+            snackbarHostState.showSnackbar(concise)
+        }
     }
     LaunchedEffect(Unit) {
         vm.shareFileEvent.collect { exported ->
@@ -100,7 +111,30 @@ private fun SleepPulseRootScreen(vm: SleepPulseViewModel) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = c.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    val bg = if (c.isDark) Color(0xFF282D3B) else Color(0xFF2B2A28)
+                    val fg = Color(0xFFFAF8F4)
+                    Snackbar(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = bg,
+                        contentColor = fg,
+                        action = {
+                            TextButton(onClick = { data.dismiss() }) {
+                                Text("知道了", color = Color(0xFF9CD4AF))
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = data.visuals.message,
+                            color = fg,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            },
             bottomBar = {
                 NavigationBar(containerColor = c.surface, contentColor = c.inkPrimary) {
                     tabs.forEachIndexed { idx, tab ->

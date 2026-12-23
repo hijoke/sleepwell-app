@@ -311,4 +311,98 @@ class GeminiAdvisorServiceTest {
         assertEquals(2, profile.personalSensitivities.size)
         assertEquals("deepseek-chat", profile.calibratedByModel)
     }
+
+    @Test
+    fun `Gemini 503 high demand retries once then falls back to gemini-2_5-flash seamlessly`() = runTest {
+        val client = GeminiProxyClient(
+            configProvider = {
+                GeminiProxyConfig(
+                    baseUrl = server.url("/").toString().trimEnd('/'),
+                    authToken = "tok-worker-503",
+                    provider = AiProvider.GEMINI_WORKER
+                )
+            },
+            retryDelayMs = 0L
+        )
+        val highDemand503 = """
+            {"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}
+        """.trimIndent()
+        // Attempt 1 & 2 on gemini-3.5-flash-lite return 503; attempt 3 falls back to gemini-2.5-flash -> 200
+        server.enqueue(MockResponse().setResponseCode(503).setBody(highDemand503))
+        server.enqueue(MockResponse().setResponseCode(503).setBody(highDemand503))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":"备用模型恢复成功"}]}}]}"""
+            )
+        )
+
+        val result = client.generateContent(
+            model = "gemini-3.5-flash-lite",
+            systemPrompt = "coach",
+            turns = listOf(GeminiTurn("user", "hello"))
+        ).getOrThrow()
+
+        assertEquals("备用模型恢复成功", result)
+        assertEquals("/v1beta/models/gemini-3.5-flash-lite:generateContent", server.takeRequest().path)
+        assertEquals("/v1beta/models/gemini-3.5-flash-lite:generateContent", server.takeRequest().path)
+        assertEquals("/v1beta/models/gemini-2.5-flash:generateContent", server.takeRequest().path)
+    }
+
+    @Test
+    fun `Gemini SSE 503 falls back to secondary model and streams tokens cleanly`() = runTest {
+        val client = GeminiProxyClient(
+            configProvider = {
+                GeminiProxyConfig(
+                    baseUrl = server.url("/").toString().trimEnd('/'),
+                    authToken = "tok-sse-503",
+                    provider = AiProvider.GEMINI_WORKER
+                )
+            },
+            retryDelayMs = 0L
+        )
+        server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":{"code":503,"message":"busy"}}"""))
+        server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":{"code":503,"message":"busy"}}"""))
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"今晚早点休息\"}]}}]}\n\n")
+        )
+
+        val merged = client.streamGenerateContent(
+            model = "gemini-3.5-flash-lite",
+            systemPrompt = "coach",
+            turns = listOf(GeminiTurn("user", "建议？"))
+        ).toList().joinToString("")
+
+        assertEquals("今晚早点休息", merged)
+        server.takeRequest()
+        server.takeRequest()
+        assertEquals("/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse", server.takeRequest().path)
+    }
+
+    @Test
+    fun `all Gemini models returning 503 produces concise Chinese message without raw JSON`() = runTest {
+        val client = GeminiProxyClient(
+            configProvider = {
+                GeminiProxyConfig(
+                    baseUrl = server.url("/").toString().trimEnd('/'),
+                    authToken = "tok-all-503",
+                    provider = AiProvider.GEMINI_WORKER
+                )
+            },
+            retryDelayMs = 0L
+        )
+        val raw503 = """{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}"""
+        repeat(5) { server.enqueue(MockResponse().setResponseCode(503).setBody(raw503)) }
+
+        val res = client.generateContent(
+            model = "gemini-3.5-flash-lite",
+            systemPrompt = "coach",
+            turns = listOf(GeminiTurn("user", "hi"))
+        )
+        assertTrue(res.isFailure)
+        val msg = res.exceptionOrNull()!!.message!!
+        assertTrue("Expected friendly Chinese 503 message, got: $msg", msg.contains("503") && msg.contains("备选模型"))
+        assertFalse("Must never dump raw JSON braces into toast: $msg", msg.contains("{") || msg.contains("\"error\""))
+    }
 }
