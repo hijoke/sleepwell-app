@@ -1,0 +1,4 @@
+# Copy this file to .dev.vars for local `wrangler dev` testing.
+# NEVER commit .dev.vars to version control.
+GEMINI_API_KEY=your_real_gemini_api_key_here
+APP_AUTH_TOKEN=generate_a_long_random_token_here

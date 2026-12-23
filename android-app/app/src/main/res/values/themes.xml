@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SleepPulse" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/pastel_background</item>
+        <item name="android:statusBarColor">@color/pastel_background</item>
+        <item name="android:navigationBarColor">@color/pastel_background</item>
+    </style>
+
+    <color name="pastel_background">#F7F5F0</color>
+    <color name="ic_launcher_background">#EDE7DF</color>
+</resources>

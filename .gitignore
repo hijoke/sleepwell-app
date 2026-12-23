@@ -1,0 +1,22 @@
+# Secrets & local machine config
+.dev.vars
+.env
+.env.*
+local.properties
+keystore.properties
+*.keystore
+*.jks
+*.p12
+
+# Build & cache outputs
+node_modules/
+.wrangler/
+.gradle/
+.idea/
+*.iml
+build/
+android-app/app/build/
+*.apk
+*.aab
+*.log
+.DS_Store

@@ -1,0 +1,1256 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "271e2385e4a77b4f8e45952e60465bce",
+    "entities": [
+      {
+        "tableName": "daily_health_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`wakeDate` TEXT NOT NULL, `sourceId` TEXT NOT NULL, `sourceLabel` TEXT NOT NULL, `sleepStartEpochMs` INTEGER, `sleepEndEpochMs` INTEGER, `sleepDurationMin` INTEGER, `deepSleepMin` INTEGER, `lightSleepMin` INTEGER, `remSleepMin` INTEGER, `awakeSleepMin` INTEGER, `sleepLatencyMin` INTEGER, `sleepScore` INTEGER, `awakeCount` INTEGER, `restlessMomentsCount` INTEGER, `napDurationMin` INTEGER, `sleepStagesJson` TEXT NOT NULL, `hrvOvernightAvgMs` REAL, `hrvLastNightHighMs` REAL, `hrvWeeklyAvgMs` REAL, `hrvSamplesJson` TEXT NOT NULL, `restingHeartRateBpm` INTEGER, `overnightMinHrBpm` INTEGER, `overnightAvgHrBpm` INTEGER, `daytimeMaxHrBpm` INTEGER, `heartRateSamplesJson` TEXT NOT NULL, `overnightAvgStress` REAL, `first3hAvgStress` REAL, `dailyAvgStress` REAL, `avgSkinTempDeviationC` REAL, `stressSamplesJson` TEXT NOT NULL, `bbSleepStart` INTEGER, `bbAfter3h` INTEGER, `bbWakeEnd` INTEGER, `bbCharged` INTEGER, `bbDrained` INTEGER, `bodyBatterySamplesJson` TEXT NOT NULL, `spo2AvgPercent` REAL, `spo2MinPercent` REAL, `spo2SamplesJson` TEXT NOT NULL, `respirationAvgBrpm` REAL, `respirationMinBrpm` REAL, `respirationMaxBrpm` REAL, `respirationSamplesJson` TEXT NOT NULL, `steps` INTEGER, `floorsAscended` INTEGER, `activeCalories` INTEGER, `intensityMinutes` INTEGER, `syncedAtEpochMs` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`wakeDate`))",
+        "fields": [
+          {
+            "fieldPath": "wakeDate",
+            "columnName": "wakeDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceLabel",
+            "columnName": "sourceLabel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sleepStartEpochMs",
+            "columnName": "sleepStartEpochMs",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "sleepEndEpochMs",
+            "columnName": "sleepEndEpochMs",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "sleepDurationMin",
+            "columnName": "sleepDurationMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "deepSleepMin",
+            "columnName": "deepSleepMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "lightSleepMin",
+            "columnName": "lightSleepMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "remSleepMin",
+            "columnName": "remSleepMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "awakeSleepMin",
+            "columnName": "awakeSleepMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "sleepLatencyMin",
+            "columnName": "sleepLatencyMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "sleepScore",
+            "columnName": "sleepScore",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "awakeCount",
+            "columnName": "awakeCount",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "restlessMomentsCount",
+            "columnName": "restlessMomentsCount",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "napDurationMin",
+            "columnName": "napDurationMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "sleepStagesJson",
+            "columnName": "sleepStagesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hrvOvernightAvgMs",
+            "columnName": "hrvOvernightAvgMs",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hrvLastNightHighMs",
+            "columnName": "hrvLastNightHighMs",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hrvWeeklyAvgMs",
+            "columnName": "hrvWeeklyAvgMs",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "hrvSamplesJson",
+            "columnName": "hrvSamplesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "restingHeartRateBpm",
+            "columnName": "restingHeartRateBpm",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "overnightMinHrBpm",
+            "columnName": "overnightMinHrBpm",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "overnightAvgHrBpm",
+            "columnName": "overnightAvgHrBpm",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "daytimeMaxHrBpm",
+            "columnName": "daytimeMaxHrBpm",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "heartRateSamplesJson",
+            "columnName": "heartRateSamplesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "overnightAvgStress",
+            "columnName": "overnightAvgStress",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "first3hAvgStress",
+            "columnName": "first3hAvgStress",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "dailyAvgStress",
+            "columnName": "dailyAvgStress",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "avgSkinTempDeviationC",
+            "columnName": "avgSkinTempDeviationC",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "stressSamplesJson",
+            "columnName": "stressSamplesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bbSleepStart",
+            "columnName": "bbSleepStart",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bbAfter3h",
+            "columnName": "bbAfter3h",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bbWakeEnd",
+            "columnName": "bbWakeEnd",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bbCharged",
+            "columnName": "bbCharged",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bbDrained",
+            "columnName": "bbDrained",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "bodyBatterySamplesJson",
+            "columnName": "bodyBatterySamplesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "spo2AvgPercent",
+            "columnName": "spo2AvgPercent",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "spo2MinPercent",
+            "columnName": "spo2MinPercent",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "spo2SamplesJson",
+            "columnName": "spo2SamplesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "respirationAvgBrpm",
+            "columnName": "respirationAvgBrpm",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "respirationMinBrpm",
+            "columnName": "respirationMinBrpm",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "respirationMaxBrpm",
+            "columnName": "respirationMaxBrpm",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "respirationSamplesJson",
+            "columnName": "respirationSamplesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "steps",
+            "columnName": "steps",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "floorsAscended",
+            "columnName": "floorsAscended",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "activeCalories",
+            "columnName": "activeCalories",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "intensityMinutes",
+            "columnName": "intensityMinutes",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "syncedAtEpochMs",
+            "columnName": "syncedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMs",
+            "columnName": "updatedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "wakeDate"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_daily_health_source",
+            "unique": false,
+            "columnNames": [
+              "sourceId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_daily_health_source` ON `${TABLE_NAME}` (`sourceId`)"
+          },
+          {
+            "name": "idx_daily_health_synced_at",
+            "unique": false,
+            "columnNames": [
+              "syncedAtEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_daily_health_synced_at` ON `${TABLE_NAME}` (`syncedAtEpochMs`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "health_activities",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`activityId` TEXT NOT NULL, `activityDate` TEXT NOT NULL, `sourceId` TEXT NOT NULL, `sportType` TEXT NOT NULL, `name` TEXT NOT NULL, `startEpochMs` INTEGER NOT NULL, `endEpochMs` INTEGER NOT NULL, `durationMin` INTEGER NOT NULL, `avgHrBpm` INTEGER, `maxHrBpm` INTEGER, `calories` INTEGER, `trainingLoad` REAL, `aerobicEffect` REAL, `anaerobicEffect` REAL, `intensityLevel` TEXT NOT NULL, PRIMARY KEY(`activityId`))",
+        "fields": [
+          {
+            "fieldPath": "activityId",
+            "columnName": "activityId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activityDate",
+            "columnName": "activityDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sportType",
+            "columnName": "sportType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startEpochMs",
+            "columnName": "startEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endEpochMs",
+            "columnName": "endEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationMin",
+            "columnName": "durationMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "avgHrBpm",
+            "columnName": "avgHrBpm",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "maxHrBpm",
+            "columnName": "maxHrBpm",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "calories",
+            "columnName": "calories",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "trainingLoad",
+            "columnName": "trainingLoad",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "aerobicEffect",
+            "columnName": "aerobicEffect",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "anaerobicEffect",
+            "columnName": "anaerobicEffect",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "intensityLevel",
+            "columnName": "intensityLevel",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "activityId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_activities_date",
+            "unique": false,
+            "columnNames": [
+              "activityDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_activities_date` ON `${TABLE_NAME}` (`activityDate`)"
+          },
+          {
+            "name": "idx_activities_end",
+            "unique": false,
+            "columnNames": [
+              "endEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_activities_end` ON `${TABLE_NAME}` (`endEpochMs`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "audio_clips",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `wakeDate` TEXT NOT NULL, `startEpochMs` INTEGER NOT NULL, `endEpochMs` INTEGER NOT NULL, `durationSec` INTEGER NOT NULL, `peakDb` REAL NOT NULL, `avgDb` REAL NOT NULL, `filePath` TEXT NOT NULL, `fileSizeBytes` INTEGER NOT NULL, `watchContext` TEXT NOT NULL, `userSpeakerLabel` TEXT, `aiSpeakerLabel` TEXT, `aiSoundType` TEXT, `aiSeverity` INTEGER, `aiConfidence` REAL, `aiNotes` TEXT, `localSoundType` TEXT, `localConfidence` REAL, `apneaPauseSec` INTEGER, `mfccSummaryJson` TEXT NOT NULL, `isPinned` INTEGER NOT NULL, `isReferenceSample` INTEGER NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wakeDate",
+            "columnName": "wakeDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startEpochMs",
+            "columnName": "startEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endEpochMs",
+            "columnName": "endEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationSec",
+            "columnName": "durationSec",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "peakDb",
+            "columnName": "peakDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "avgDb",
+            "columnName": "avgDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "filePath",
+            "columnName": "filePath",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileSizeBytes",
+            "columnName": "fileSizeBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "watchContext",
+            "columnName": "watchContext",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userSpeakerLabel",
+            "columnName": "userSpeakerLabel",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "aiSpeakerLabel",
+            "columnName": "aiSpeakerLabel",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "aiSoundType",
+            "columnName": "aiSoundType",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "aiSeverity",
+            "columnName": "aiSeverity",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "aiConfidence",
+            "columnName": "aiConfidence",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "aiNotes",
+            "columnName": "aiNotes",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "localSoundType",
+            "columnName": "localSoundType",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "localConfidence",
+            "columnName": "localConfidence",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "apneaPauseSec",
+            "columnName": "apneaPauseSec",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "mfccSummaryJson",
+            "columnName": "mfccSummaryJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isPinned",
+            "columnName": "isPinned",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isReferenceSample",
+            "columnName": "isReferenceSample",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "createdAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_audio_wake_date_start",
+            "unique": false,
+            "columnNames": [
+              "wakeDate",
+              "startEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_audio_wake_date_start` ON `${TABLE_NAME}` (`wakeDate`, `startEpochMs`)"
+          },
+          {
+            "name": "idx_audio_reference_speaker",
+            "unique": false,
+            "columnNames": [
+              "isReferenceSample",
+              "userSpeakerLabel"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_audio_reference_speaker` ON `${TABLE_NAME}` (`isReferenceSample`, `userSpeakerLabel`)"
+          },
+          {
+            "name": "idx_audio_retention",
+            "unique": false,
+            "columnNames": [
+              "isPinned",
+              "isReferenceSample",
+              "createdAtEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_audio_retention` ON `${TABLE_NAME}` (`isPinned`, `isReferenceSample`, `createdAtEpochMs`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "micro_tags",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `date` TEXT NOT NULL, `eventTime` TEXT, `eventEpochMs` INTEGER NOT NULL, `tagType` TEXT NOT NULL, `displayLabel` TEXT NOT NULL, `rawText` TEXT NOT NULL, `source` TEXT NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventTime",
+            "columnName": "eventTime",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "eventEpochMs",
+            "columnName": "eventEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tagType",
+            "columnName": "tagType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayLabel",
+            "columnName": "displayLabel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rawText",
+            "columnName": "rawText",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "createdAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_micro_tags_date",
+            "unique": false,
+            "columnNames": [
+              "date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_micro_tags_date` ON `${TABLE_NAME}` (`date`)"
+          },
+          {
+            "name": "idx_micro_tags_epoch",
+            "unique": false,
+            "columnNames": [
+              "eventEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_micro_tags_epoch` ON `${TABLE_NAME}` (`eventEpochMs`)"
+          },
+          {
+            "name": "idx_micro_tags_type_date",
+            "unique": false,
+            "columnNames": [
+              "tagType",
+              "date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_micro_tags_type_date` ON `${TABLE_NAME}` (`tagType`, `date`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "subjective_checkins",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`wakeDate` TEXT NOT NULL, `score` INTEGER NOT NULL, `note` TEXT, `recordedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`wakeDate`))",
+        "fields": [
+          {
+            "fieldPath": "wakeDate",
+            "columnName": "wakeDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "score",
+            "columnName": "score",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "recordedAtEpochMs",
+            "columnName": "recordedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "wakeDate"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "daily_analysis_results",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`wakeDate` TEXT NOT NULL, `baselineWindowDays` INTEGER NOT NULL, `hrvBaselineJson` TEXT NOT NULL, `hrvDeviation` TEXT NOT NULL, `rhrBaselineJson` TEXT NOT NULL, `rhrDeviation` TEXT NOT NULL, `stressBaselineJson` TEXT NOT NULL, `stressDeviation` TEXT NOT NULL, `respirationBaselineJson` TEXT NOT NULL, `respirationDeviation` TEXT NOT NULL, `first3hBbSlopePerHour` REAL, `falseHighScore` INTEGER NOT NULL, `falseHighScoreReason` TEXT, `subjectiveObjectiveDivergence` INTEGER NOT NULL, `sleepEfficiencyPercent` INTEGER, `deepSleepPercent` INTEGER, `remSleepPercent` INTEGER, `architectureNoteZh` TEXT, `daytimeLoadJson` TEXT, `personalSleepNeedMin` INTEGER NOT NULL, `sleepDebt7dMin` INTEGER NOT NULL, `socialJetlagMin` INTEGER, `socialJetlagWarning` INTEGER NOT NULL, `multiSignalWarning` INTEGER NOT NULL, `degradedSignalCount` INTEGER NOT NULL, `degradedSignalsJson` TEXT NOT NULL, `audioCouplingJson` TEXT NOT NULL, `recoveryStatus` TEXT NOT NULL, `recoverySummary` TEXT NOT NULL, `recommendedCaffeineCutoff` TEXT NOT NULL, `recommendedBedtimeWindow` TEXT NOT NULL, `v2MetricsJson` TEXT, `computedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`wakeDate`))",
+        "fields": [
+          {
+            "fieldPath": "wakeDate",
+            "columnName": "wakeDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "baselineWindowDays",
+            "columnName": "baselineWindowDays",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hrvBaselineJson",
+            "columnName": "hrvBaselineJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hrvDeviation",
+            "columnName": "hrvDeviation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rhrBaselineJson",
+            "columnName": "rhrBaselineJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rhrDeviation",
+            "columnName": "rhrDeviation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stressBaselineJson",
+            "columnName": "stressBaselineJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stressDeviation",
+            "columnName": "stressDeviation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "respirationBaselineJson",
+            "columnName": "respirationBaselineJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "respirationDeviation",
+            "columnName": "respirationDeviation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "first3hBbSlopePerHour",
+            "columnName": "first3hBbSlopePerHour",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "falseHighScore",
+            "columnName": "falseHighScore",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "falseHighScoreReason",
+            "columnName": "falseHighScoreReason",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "subjectiveObjectiveDivergence",
+            "columnName": "subjectiveObjectiveDivergence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sleepEfficiencyPercent",
+            "columnName": "sleepEfficiencyPercent",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "deepSleepPercent",
+            "columnName": "deepSleepPercent",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "remSleepPercent",
+            "columnName": "remSleepPercent",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "architectureNoteZh",
+            "columnName": "architectureNoteZh",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "daytimeLoadJson",
+            "columnName": "daytimeLoadJson",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "personalSleepNeedMin",
+            "columnName": "personalSleepNeedMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sleepDebt7dMin",
+            "columnName": "sleepDebt7dMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "socialJetlagMin",
+            "columnName": "socialJetlagMin",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "socialJetlagWarning",
+            "columnName": "socialJetlagWarning",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "multiSignalWarning",
+            "columnName": "multiSignalWarning",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "degradedSignalCount",
+            "columnName": "degradedSignalCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "degradedSignalsJson",
+            "columnName": "degradedSignalsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "audioCouplingJson",
+            "columnName": "audioCouplingJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recoveryStatus",
+            "columnName": "recoveryStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recoverySummary",
+            "columnName": "recoverySummary",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recommendedCaffeineCutoff",
+            "columnName": "recommendedCaffeineCutoff",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recommendedBedtimeWindow",
+            "columnName": "recommendedBedtimeWindow",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "v2MetricsJson",
+            "columnName": "v2MetricsJson",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "computedAtEpochMs",
+            "columnName": "computedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "wakeDate"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_analysis_recovery_status",
+            "unique": false,
+            "columnNames": [
+              "recoveryStatus"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_analysis_recovery_status` ON `${TABLE_NAME}` (`recoveryStatus`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "advisor_reports",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`wakeDate` TEXT NOT NULL, `headline` TEXT NOT NULL, `rootCauseAnalysis` TEXT NOT NULL, `prescriptionsJson` TEXT NOT NULL, `confirmationQuestionJson` TEXT, `answeredOptionLabel` TEXT, `medicalSafetyNotice` TEXT, `modelUsed` TEXT NOT NULL, `evidenceBundleJson` TEXT NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`wakeDate`))",
+        "fields": [
+          {
+            "fieldPath": "wakeDate",
+            "columnName": "wakeDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headline",
+            "columnName": "headline",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rootCauseAnalysis",
+            "columnName": "rootCauseAnalysis",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "prescriptionsJson",
+            "columnName": "prescriptionsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmationQuestionJson",
+            "columnName": "confirmationQuestionJson",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "answeredOptionLabel",
+            "columnName": "answeredOptionLabel",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "medicalSafetyNotice",
+            "columnName": "medicalSafetyNotice",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "modelUsed",
+            "columnName": "modelUsed",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "evidenceBundleJson",
+            "columnName": "evidenceBundleJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "createdAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "wakeDate"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "weekly_reports",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`weekEndDate` TEXT NOT NULL, `title` TEXT NOT NULL, `summaryMarkdown` TEXT NOT NULL, `nextWeekGoal` TEXT NOT NULL, `modelUsed` TEXT NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`weekEndDate`))",
+        "fields": [
+          {
+            "fieldPath": "weekEndDate",
+            "columnName": "weekEndDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "summaryMarkdown",
+            "columnName": "summaryMarkdown",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextWeekGoal",
+            "columnName": "nextWeekGoal",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "modelUsed",
+            "columnName": "modelUsed",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "createdAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "weekEndDate"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "advisor_chat_messages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `wakeDate` TEXT NOT NULL, `role` TEXT NOT NULL, `content` TEXT NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wakeDate",
+            "columnName": "wakeDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "role",
+            "columnName": "role",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "createdAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_chat_wake_date_created",
+            "unique": false,
+            "columnNames": [
+              "wakeDate",
+              "createdAtEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_chat_wake_date_created` ON `${TABLE_NAME}` (`wakeDate`, `createdAtEpochMs`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "raw_sync_logs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `sourceId` TEXT NOT NULL, `endpoint` TEXT NOT NULL, `targetDate` TEXT NOT NULL, `httpStatus` INTEGER NOT NULL, `payloadJson` TEXT NOT NULL, `errorMessage` TEXT, `fetchedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endpoint",
+            "columnName": "endpoint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetDate",
+            "columnName": "targetDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "httpStatus",
+            "columnName": "httpStatus",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadJson",
+            "columnName": "payloadJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "errorMessage",
+            "columnName": "errorMessage",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "fetchedAtEpochMs",
+            "columnName": "fetchedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_raw_logs_fetched_at",
+            "unique": false,
+            "columnNames": [
+              "fetchedAtEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_raw_logs_fetched_at` ON `${TABLE_NAME}` (`fetchedAtEpochMs`)"
+          }
+        ],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '271e2385e4a77b4f8e45952e60465bce')"
+    ]
+  }
+}
