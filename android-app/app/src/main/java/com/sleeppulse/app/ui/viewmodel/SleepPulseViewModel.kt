@@ -78,6 +78,8 @@ data class SettingsFormState(
     val customQuickTags: List<String> = emptyList(),
     val calibration: com.sleeppulse.app.domain.model.PersonalCalibrationProfile = com.sleeppulse.app.domain.model.PersonalCalibrationProfile(),
     val lastSyncEpochMs: Long = 0L,
+    val lastMonitorSummary: String = "",
+    val backupAiProvidersCount: Int = 0,
     val demoModeEnabled: Boolean = false
 )
 
@@ -200,6 +202,8 @@ class SleepPulseViewModel(
             customQuickTags = p.getCustomQuickTags(),
             calibration = p.getPersonalCalibration(),
             lastSyncEpochMs = p.getLastSyncEpochMs(),
+            lastMonitorSummary = p.getLastMonitorSummary(),
+            backupAiProvidersCount = p.getConfiguredBackupProviders(provider).size,
             demoModeEnabled = p.isDeveloperDemoModeEnabled()
         )
     }
@@ -341,6 +345,10 @@ class SleepPulseViewModel(
     fun stopNightAudioMonitor() {
         NightAudioMonitorService.stop(appContext)
         _snackbarMessage.tryEmit("已停止夜间声学监测")
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(500L)
+            _settings.update { it.copy(lastMonitorSummary = repository.prefs.getLastMonitorSummary()) }
+        }
     }
 
     fun togglePlayClip(clip: SnoreClip) = audioClipPlayer.togglePlay(clip.id, clip.filePath)

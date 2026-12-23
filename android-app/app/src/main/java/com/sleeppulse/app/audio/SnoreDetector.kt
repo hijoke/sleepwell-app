@@ -174,13 +174,14 @@ class SnoreDetector(
         val thresholdDb = maxOf(noiseFloorDb + sensitivity.dbAboveFloorThreshold, sensitivity.minAbsoluteDb)
         val loudEnough = rmsDb >= thresholdDb
 
-        // 5. Strict spectral gate (fixes V1's `||` bug!):
+        // 5. Balanced spectral gate (paired with Layer 2 YAMNet for noise rejection):
         //    Accept either:
-        //    (a) Harmonic/tonal snore: strong low+snore band energy AND low spectral flatness (not white fan noise) AND low ZCR
-        //    (b) Sudden broadband gasp/cough: very high energy (+6dB over threshold) with mid-high burst energy
-        val isTonalSnore = lowFreqRatio >= 0.28f && spectralFlatness <= 0.42f && zcr <= 0.26f &&
-            (periodicity >= 0.22f || snoreBandRatio >= 0.45f)
-        val isSharpGaspOrCough = rmsDb >= thresholdDb + 5.0f && highRatio >= 0.14f && spectralFlatness <= 0.65f
+        //    (a) Harmonic or turbulent palatal snore: low+snore band energy with non-white SFM (fan white noise has SFM > 0.72 & lowFreq < 0.14)
+        //    (b) Sudden loud rumble / gasp / cough burst (+5dB over threshold)
+        val isTonalSnore = lowFreqRatio >= 0.18f && spectralFlatness <= 0.62f && zcr <= 0.34f &&
+            (periodicity >= 0.15f || snoreBandRatio >= 0.35f)
+        val isSharpGaspOrCough = rmsDb >= thresholdDb + 5.0f &&
+            ((highRatio >= 0.14f && spectralFlatness <= 0.68f) || (snoreBandRatio >= 0.32f && spectralFlatness <= 0.68f))
         val isEvent = loudEnough && (isTonalSnore || isSharpGaspOrCough)
 
         // 6. Respiratory burst & apnea silence-to-gasp state machine

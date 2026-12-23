@@ -116,7 +116,8 @@ fun NightAndTagsScreen(
 ) {
     val c = AppTheme.colors
     var showAllRecentClips by rememberSaveable { mutableStateOf(false) }
-    val clipsToDisplay = if (showAllRecentClips) allRecentClips else selectedDateClips
+    val autoFallbackToRecent = !showAllRecentClips && selectedDateClips.isEmpty() && allRecentClips.isNotEmpty()
+    val clipsToDisplay = if (showAllRecentClips || autoFallbackToRecent) allRecentClips else selectedDateClips
     val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault()) }
 
     LazyColumn(
@@ -160,10 +161,14 @@ fun NightAndTagsScreen(
         item(key = "clips_header") {
             PastelCard(containerColor = c.surface) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text("夜间声音片段（${clipsToDisplay.size} 条）", style = MaterialTheme.typography.titleMedium, color = c.inkPrimary)
                         Text(
-                            text = if (showAllRecentClips) "显示最近全部记录" else "显示 $activeWakeDate 当晚片段",
+                            text = when {
+                                showAllRecentClips -> "显示最近全部记录"
+                                autoFallbackToRecent -> "已自动展示最新夜间录音（${allRecentClips.first().wakeDate}，同步佳明后对齐）"
+                                else -> "显示 $activeWakeDate 当晚片段"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = c.inkMuted
                         )
@@ -190,7 +195,7 @@ fun NightAndTagsScreen(
                     }
                     Button(
                         onClick = onRunBatchAudioAi,
-                        enabled = !isAnalyzingAudio && selectedDateClips.isNotEmpty(),
+                        enabled = !isAnalyzingAudio && clipsToDisplay.isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(containerColor = c.accentSage),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1.25f)
@@ -297,23 +302,39 @@ private fun NightMonitorControlCard(
         Spacer(Modifier.height(10.dp))
         LiveWaveformBar(
             levels = state.recentWaveformLevels,
-            isActive = state.isRunning && !state.isWaitingDelay,
+            isActive = state.isRunning,
             isRecordingClip = state.isRecordingClip
         )
 
         Spacer(Modifier.height(6.dp))
+        val micTag = state.micSourceLabel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
         val statusLine = when {
-            !state.errorMessage.isNullOrBlank() -> "监测异常：${state.errorMessage}"
-            !state.isRunning -> "未开启监测 · 睡前点下方按钮即可"
-            state.isWaitingDelay -> "入睡缓冲倒计时：剩余 ${state.delayRemainingSec / 60} 分 ${state.delayRemainingSec % 60} 秒"
+            !state.errorMessage.isNullOrBlank() -> "监测提示：${state.errorMessage}"
+            !state.isRunning -> "未开启监测 · 睡前点下方按钮即可（开启后麦克风立刻预热防锁屏静音）"
+            state.isWaitingDelay -> "入睡缓冲倒计时 ${state.delayRemainingSec / 60}分${state.delayRemainingSec % 60}秒（麦克风已预热$micTag）"
             state.isRecordingClip -> "正在录制呼吸/鼾声片段…"
-            state.lastDetectedLabel.isNotBlank() -> "静默监听中 · 最近：${state.lastDetectedLabel}"
-            else -> "低功耗静默监听中（底噪 ${state.noiseFloorDb.roundToInt()} dB）"
+            state.lastDetectedLabel.isNotBlank() -> "监听中$micTag · 最近：${state.lastDetectedLabel}"
+            else -> "低功耗监听中$micTag（底噪 ${state.noiseFloorDb.roundToInt()} dB）"
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(statusLine, style = MaterialTheme.typography.bodySmall, color = c.inkSecondary, modifier = Modifier.weight(1f))
             if (state.isRunning) {
                 Text("已录 ${state.clipsCapturedTonight} 段 · ${state.currentRmsDb.roundToInt()} dB", style = MaterialTheme.typography.labelMedium, color = c.accentSageDark)
+            }
+        }
+        if (!state.isRunning && settings.lastMonitorSummary.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = c.surfaceElevated,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = settings.lastMonitorSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.inkSecondary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
             }
         }
 

@@ -313,7 +313,7 @@ class GeminiAdvisorServiceTest {
     }
 
     @Test
-    fun `Gemini 503 high demand retries once then falls back to gemini-2_5-flash seamlessly`() = runTest {
+    fun `Gemini 503 high demand cascades seamlessly across models and skips congested model on next call`() = runTest {
         val client = GeminiProxyClient(
             configProvider = {
                 GeminiProxyConfig(
@@ -327,12 +327,18 @@ class GeminiAdvisorServiceTest {
         val highDemand503 = """
             {"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}
         """.trimIndent()
-        // Attempt 1 & 2 on gemini-3.5-flash-lite return 503; attempt 3 falls back to gemini-2.5-flash -> 200
+        // Attempt 1 (gemini-3.5-flash-lite) -> 503; Attempt 2 (gemini-2.5-flash) -> 404 fast-skip; Attempt 3 (gemini-2.5-flash-lite) -> 200
         server.enqueue(MockResponse().setResponseCode(503).setBody(highDemand503))
-        server.enqueue(MockResponse().setResponseCode(503).setBody(highDemand503))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":{"code":404,"message":"not found"}}"""))
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """{"candidates":[{"content":{"parts":[{"text":"备用模型恢复成功"}]}}]}"""
+            )
+        )
+        // Follow-up request should immediately jump straight to healthy gemini-2.5-flash-lite (skipping cooled-down 3.5-flash-lite & 2.5-flash)
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":"第二次直达健康模型"}]}}]}"""
             )
         )
 
@@ -343,29 +349,51 @@ class GeminiAdvisorServiceTest {
         ).getOrThrow()
 
         assertEquals("备用模型恢复成功", result)
-        assertEquals("/v1beta/models/gemini-3.5-flash-lite:generateContent", server.takeRequest().path)
+        assertEquals("gemini-2.5-flash-lite · 自动热备", client.lastResolvedModelLabel)
         assertEquals("/v1beta/models/gemini-3.5-flash-lite:generateContent", server.takeRequest().path)
         assertEquals("/v1beta/models/gemini-2.5-flash:generateContent", server.takeRequest().path)
+        assertEquals("/v1beta/models/gemini-2.5-flash-lite:generateContent", server.takeRequest().path)
+
+        val second = client.generateContent(
+            model = "gemini-3.5-flash-lite",
+            systemPrompt = "coach",
+            turns = listOf(GeminiTurn("user", "follow-up"))
+        ).getOrThrow()
+        assertEquals("第二次直达健康模型", second)
+        assertEquals("/v1beta/models/gemini-2.5-flash-lite:generateContent", server.takeRequest().path)
     }
 
     @Test
-    fun `Gemini SSE 503 falls back to secondary model and streams tokens cleanly`() = runTest {
+    fun `Gemini SSE 503 cascades seamlessly to backup model and cross-provider DeepSeek SSE`() = runTest {
+        val baseUrl = server.url("/").toString().trimEnd('/')
         val client = GeminiProxyClient(
             configProvider = {
                 GeminiProxyConfig(
-                    baseUrl = server.url("/").toString().trimEnd('/'),
+                    baseUrl = baseUrl,
                     authToken = "tok-sse-503",
                     provider = AiProvider.GEMINI_WORKER
                 )
             },
-            retryDelayMs = 0L
+            retryDelayMs = 0L,
+            fallbackRoutesProvider = {
+                listOf(
+                    com.sleeppulse.app.data.remote.AiProviderRoute(
+                        provider = AiProvider.DEEPSEEK,
+                        baseUrl = "$baseUrl/v1",
+                        authToken = "sk-backup-deepseek",
+                        preferredModel = "deepseek-chat"
+                    )
+                )
+            }
         )
-        server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":{"code":503,"message":"busy"}}"""))
-        server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":{"code":503,"message":"busy"}}"""))
+        // All 12 Gemini models return 503 -> must seamlessly fail over to backup DeepSeek SSE!
+        repeat(12) {
+            server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":{"code":503,"message":"busy"}}"""))
+        }
         server.enqueue(
             MockResponse().setResponseCode(200)
                 .setHeader("Content-Type", "text/event-stream")
-                .setBody("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"今晚早点休息\"}]}}]}\n\n")
+                .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"DeepSeek 跨渠道热备接管成功\"}}]}\ndata: [DONE]\n")
         )
 
         val merged = client.streamGenerateContent(
@@ -374,10 +402,8 @@ class GeminiAdvisorServiceTest {
             turns = listOf(GeminiTurn("user", "建议？"))
         ).toList().joinToString("")
 
-        assertEquals("今晚早点休息", merged)
-        server.takeRequest()
-        server.takeRequest()
-        assertEquals("/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse", server.takeRequest().path)
+        assertEquals("DeepSeek 跨渠道热备接管成功", merged)
+        assertTrue(client.lastResolvedModelLabel!!.contains("DeepSeek") && client.lastResolvedModelLabel!!.contains("跨渠道热备"))
     }
 
     @Test
@@ -393,7 +419,7 @@ class GeminiAdvisorServiceTest {
             retryDelayMs = 0L
         )
         val raw503 = """{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}"""
-        repeat(5) { server.enqueue(MockResponse().setResponseCode(503).setBody(raw503)) }
+        repeat(12) { server.enqueue(MockResponse().setResponseCode(503).setBody(raw503)) }
 
         val res = client.generateContent(
             model = "gemini-3.5-flash-lite",
@@ -402,7 +428,7 @@ class GeminiAdvisorServiceTest {
         )
         assertTrue(res.isFailure)
         val msg = res.exceptionOrNull()!!.message!!
-        assertTrue("Expected friendly Chinese 503 message, got: $msg", msg.contains("503") && msg.contains("备选模型"))
+        assertTrue("Expected friendly Chinese 503 message, got: $msg", msg.contains("503") && msg.contains("12 个可用模型"))
         assertFalse("Must never dump raw JSON braces into toast: $msg", msg.contains("{") || msg.contains("\"error\""))
     }
 }

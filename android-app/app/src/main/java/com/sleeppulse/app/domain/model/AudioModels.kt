@@ -38,9 +38,9 @@ enum class SnoreSensitivity(
     val minAbsoluteDb: Float,
     val descriptionZh: String
 ) {
-    LOW("低（双人同床推荐）", 14.5f, -34.0f, "强近场过滤，优先只录床边较响的本人声源"),
-    MEDIUM("中（均衡模式）", 11.0f, -39.0f, "兼顾轻中度打鼾与抗环境底噪"),
-    HIGH("高（单人静室推荐）", 8.0f, -44.0f, "捕捉轻度鼾声、咳嗽与呼吸喘息细节")
+    LOW("低（双人同床推荐）", 11.5f, -40.0f, "强近场过滤，优先只录床边较响的本人声源"),
+    MEDIUM("中（均衡模式）", 8.0f, -46.0f, "兼顾轻中度打鼾与抗环境底噪"),
+    HIGH("高（单人静室推荐）", 5.5f, -52.0f, "捕捉轻度鼾声、咳嗽与呼吸喘息细节")
 }
 
 @Serializable
@@ -96,6 +96,7 @@ data class AudioMonitorState(
     val recentWaveformLevels: List<Float> = List(32) { 0f },
     val clipsCapturedTonight: Int = 0,
     val yamnetActive: Boolean = false,
+    val micSourceLabel: String = "",
     val lastDetectedLabel: String = "",
     val activeWakeDate: String = "",
     val errorMessage: String? = null

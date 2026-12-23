@@ -183,7 +183,10 @@ class GeminiAdvisorService(
             responseMimeType = "application/json",
             responseSchema = REPORT_SCHEMA,
             thinkingLevel = "low"
-        ).mapCatching { parseAdvisorReportResponse(it, todayRecord.wakeDate, model, evidenceJson, analysis) }
+        ).mapCatching {
+            val actualModel = proxyClient.lastResolvedModelLabel ?: model
+            parseAdvisorReportResponse(it, todayRecord.wakeDate, actualModel, evidenceJson, analysis)
+        }
     }
 
     internal fun parseAdvisorReportResponse(
@@ -345,7 +348,7 @@ class GeminiAdvisorService(
                 title = dto.title.trim().ifBlank { "本周睡眠训练复盘（截至 $weekEndDate）" },
                 summaryMarkdown = dto.summaryMarkdown.trim(),
                 nextWeekGoal = dto.nextWeekGoal.trim().ifBlank { "连续 5 天在推荐入睡窗内上床，起床波动控制在 45 分钟以内。" },
-                modelUsed = model,
+                modelUsed = proxyClient.lastResolvedModelLabel ?: model,
                 createdAtEpochMs = System.currentTimeMillis()
             )
         }
@@ -426,7 +429,7 @@ class GeminiAdvisorService(
                 learnedSleepTip = dto.learnedSleepTip,
                 rationaleZh = dto.rationaleZh.ifBlank { "已结合你近 ${summaries.size} 天数据完成本地算法温和校准。" },
                 calibratedAtDate = anchorDate,
-                calibratedByModel = model,
+                calibratedByModel = proxyClient.lastResolvedModelLabel ?: model,
                 sampleDaysUsed = summaries.size
             ).sanitized()
         }

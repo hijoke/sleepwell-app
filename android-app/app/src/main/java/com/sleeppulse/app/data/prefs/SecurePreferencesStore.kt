@@ -240,6 +240,10 @@ class SecurePreferencesStore(context: Context) : TokenCacheStore {
         return url.isNotBlank() && key.isNotBlank() && (model.isNotBlank() || provider != AiProvider.CUSTOM_OPENAI)
     }
 
+    /** Returns all OTHER configured providers (non-blank URL + Key) as automatic hot-standby failover routes. */
+    fun getConfiguredBackupProviders(exclude: AiProvider = getAiProvider()): List<AiProvider> =
+        AiProvider.entries.filter { it != exclude && isAiConfigured(it) }
+
     // ==================== Non-Secret Preferences ====================
 
     fun getAdvisorModel(): String = getProviderModel(getAiProvider())
@@ -329,6 +333,9 @@ class SecurePreferencesStore(context: Context) : TokenCacheStore {
     fun getLastSyncEpochMs(): Long = appPrefs.getLong(KEY_LAST_SYNC_EPOCH, 0L)
     fun setLastSyncEpochMs(ms: Long) = appPrefs.edit().putLong(KEY_LAST_SYNC_EPOCH, ms).apply()
 
+    fun getLastMonitorSummary(): String = appPrefs.getString(KEY_LAST_MONITOR_SUMMARY, "") ?: ""
+    fun setLastMonitorSummary(summary: String) = appPrefs.edit().putString(KEY_LAST_MONITOR_SUMMARY, summary).apply()
+
     fun exportNonSecretSettings(): AppUserSettings = AppUserSettings(
         garminRegion = getGarminRegion().name,
         aiProvider = getAiProvider().name,
@@ -416,5 +423,6 @@ class SecurePreferencesStore(context: Context) : TokenCacheStore {
         private const val KEY_PERSONAL_CALIBRATION = "personal_calibration_profile"
         private const val KEY_DEMO_MODE = "developer_demo_mode"
         private const val KEY_LAST_SYNC_EPOCH = "last_sync_epoch"
+        private const val KEY_LAST_MONITOR_SUMMARY = "last_night_monitor_summary"
     }
 }

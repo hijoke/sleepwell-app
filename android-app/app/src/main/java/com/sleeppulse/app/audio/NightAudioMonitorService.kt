@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.sleeppulse.app.MainActivity
@@ -43,20 +44,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 /**
- * SOTA Low-Power Night Snore & Apnea Monitoring Foreground Service (V2.0):
- * - Uses `UNPROCESSED` audio source (fallback `MIC`) so OEM AGC/NS does NOT erase snoring.
- * - 15-second circular PCM ring buffer: snaps 5s pre-roll for normal snores or full 15s pre-roll
- *   when DSP detects a >=10s apnea silence-to-gasp pause!
- * - Runs Layer 2 Google YAMNet LiteRT classifier + local 13-dim MFCC speaker pre-matching on captured
- *   clips inside a single sequential worker channel (zero concurrent MediaCodec crashes; drops >85% false room noise!).
- * - Zero overnight UI churn: skips 150ms waveform StateFlow allocations whenever UI has no active subscribers.
- * - `START_STICKY` restores persisted user preferences; enforces configurable max-hours auto-stop cap.
+ * Bulletproof Low-Power Night Snore & Apnea Monitoring Foreground Service (V2.0.2):
+ * - Opens & starts `AudioRecord` IMMEDIATELY on launch (even during bedtime delay!) while the app is
+ *   in the foreground, preventing Android 11–16 background-mic silencing (`all-zero PCM`) and OEM
+ *   HyperOS/MIUI/ColorOS idle process freezing during 15/30-min countdowns.
+ * - Uses `MIC` first (full calibrated bedside pre-amp gain) -> fallback `VOICE_RECOGNITION` -> `UNPROCESSED`,
+ *   with automatic dead/zero-PCM source recovery if the OS silences a source mid-session.
+ * - 15-second circular PCM ring buffer + peak-energy-guided Google YAMNet LiteRT + 13-dim MFCC speaker match.
+ * - Writes a 2-minute persistent diagnostic heartbeat to prefs so you always know exact overnight mic health.
  */
 class NightAudioMonitorService : Service() {
 
@@ -69,25 +74,33 @@ class NightAudioMonitorService : Service() {
         val apneaPauseSec: Int?
     )
 
+    private data class AudioSourceOption(val source: Int, val label: String)
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var monitorJob: Job? = null
     private var encoderJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var yamnet: YamnetAudioClassifier? = null
-    private val clipQueue = Channel<CapturedClipJob>(capacity = 4)
+    private val clipQueue = Channel<CapturedClipJob>(capacity = 6)
+
+    // Session diagnostic counters
+    private val dspTriggerCount = AtomicInteger(0)
+    private val yamnetDiscardCount = AtomicInteger(0)
+    private val savedClipCount = AtomicInteger(0)
+    private val encodeFailCount = AtomicInteger(0)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopMonitoringAndSelf()
+                stopMonitoringAndSelf("已手动停止")
                 return START_NOT_STICKY
             }
             ACTION_START, null -> {
                 val prefs = (application as SleepPulseApp).container.prefs
                 val delayMin = intent?.getIntExtra(EXTRA_DELAY_MINUTES, prefs.getAudioDelayMinutes())
-                    ?: 0 // On START_STICKY process restart mid-night, resume immediately without repeating bedtime delay!
+                    ?: 0 // On START_STICKY process restart mid-night, resume immediately without repeating delay!
                 val sensName = intent?.getStringExtra(EXTRA_SENSITIVITY)
                 val sensitivity = sensName?.let { runCatching { SnoreSensitivity.valueOf(it) }.getOrNull() }
                     ?: prefs.getAudioSensitivity()
@@ -111,7 +124,7 @@ class NightAudioMonitorService : Service() {
 
         ensureNotificationChannel()
         val notification = buildNotification(
-            if (delayMinutes > 0) "将在 ${delayMinutes} 分钟后启动 AI 声学监听" else "正在低功耗监测打鼾与呼吸停顿"
+            if (delayMinutes > 0) "麦克风已预热 · ${delayMinutes} 分钟后正式记录鼾声" else "正在低功耗监测打鼾与呼吸停顿"
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -122,6 +135,11 @@ class NightAudioMonitorService : Service() {
         acquireWakeLock(maxHours)
         monitorJob?.cancel()
         encoderJob?.cancel()
+
+        dspTriggerCount.set(0)
+        yamnetDiscardCount.set(0)
+        savedClipCount.set(0)
+        encodeFailCount.set(0)
 
         val activeWakeDate = computeTargetWakeDate().toString()
         yamnet?.close()
@@ -140,30 +158,18 @@ class NightAudioMonitorService : Service() {
 
         monitorJob = serviceScope.launch {
             try {
-                var remainingSec = delayMinutes * 60
-                while (remainingSec > 0 && isActive) {
-                    _monitorState.update { it.copy(isWaitingDelay = true, delayRemainingSec = remainingSec) }
-                    if (remainingSec % 60 == 0 || remainingSec <= 10) {
-                        updateNotification("延迟启动倒计时：还剩 ${(remainingSec + 59) / 60} 分钟")
-                    }
-                    delay(1000L)
-                    remainingSec--
-                }
-                if (!isActive) return@launch
-
-                _monitorState.update { it.copy(isWaitingDelay = false, delayRemainingSec = 0) }
-                updateNotification(
-                    if (yamnetReady) "YAMNet 神经网络 + DSP 监测中（自动过滤环境杂音）"
-                    else "低功耗频谱 DSP 监测中（仅保留高能切片）"
-                )
-                runAudioCaptureLoop(sensitivity, maxHours)
+                // Start AudioRecord IMMEDIATELY (even when delayMinutes > 0) so Android 11–16 never silences
+                // background mic opens and OEM battery savers see an active foreground audio session!
+                runAudioCaptureLoop(delayMinutes, sensitivity, maxHours, yamnetReady)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val msg = "夜间监测中断：${e.message ?: e.javaClass.simpleName}"
+                (application as SleepPulseApp).container.prefs.setLastMonitorSummary(msg)
                 _monitorState.update {
-                    it.copy(isRunning = false, isRecordingClip = false, errorMessage = "夜间监测中断：${e.message ?: e.javaClass.simpleName}")
+                    it.copy(isRunning = false, isRecordingClip = false, errorMessage = msg)
                 }
-                stopMonitoringAndSelf()
+                stopMonitoringAndSelf(null)
             }
         }
     }
@@ -174,7 +180,6 @@ class NightAudioMonitorService : Service() {
         val clipsDir = File(filesDir, "snore_clips").apply { mkdirs() }
 
         encoderJob = serviceScope.launch(Dispatchers.IO) {
-            // Load user's SELF & PARTNER MFCC voiceprints once for zero-network local pre-separation
             val selfRefs = audioDao.getReferenceClipsForSpeaker(SpeakerLabel.SELF.name, 3)
                 .map { it.toDomain().mfccSummary }.filter { it.isNotEmpty() }
             val partnerRefs = audioDao.getReferenceClipsForSpeaker(SpeakerLabel.PARTNER.name, 3)
@@ -183,7 +188,7 @@ class NightAudioMonitorService : Service() {
             for (job in clipQueue) {
                 val verdict = yamnet?.classifyClip(job.pcm, job.peakDb, job.apneaPauseSec)
                 if (verdict != null && verdict.shouldDiscardAsNoise) {
-                    // YAMNet confirmed broadband room noise -> discard without writing disk or polluting timeline!
+                    yamnetDiscardCount.incrementAndGet()
                     continue
                 }
                 val (localType, localConf) = if (verdict != null) {
@@ -199,7 +204,8 @@ class NightAudioMonitorService : Service() {
                 val outFile = File(clipsDir, "clip_${wakeDate}_${job.startMs}_${clipId.take(6)}.m4a")
                 val durationSec = (job.pcm.size.toDouble() / SAMPLE_RATE_HZ).roundToInt().coerceIn(1, 45)
 
-                AacAudioEncoder.encodePcmToM4a(job.pcm, SAMPLE_RATE_HZ, outFile).onSuccess { encoded ->
+                val encodeResult = AacAudioEncoder.encodePcmToM4a(job.pcm, SAMPLE_RATE_HZ, outFile)
+                encodeResult.onSuccess { encoded ->
                     val clip = SnoreClip(
                         id = clipId,
                         wakeDate = wakeDate,
@@ -219,13 +225,19 @@ class NightAudioMonitorService : Service() {
                         createdAtEpochMs = System.currentTimeMillis()
                     )
                     audioDao.upsertClip(AudioClipEntity.fromDomain(clip))
+                    val savedNow = savedClipCount.incrementAndGet()
                     _monitorState.update {
                         it.copy(
-                            clipsCapturedTonight = it.clipsCapturedTonight + 1,
+                            clipsCapturedTonight = savedNow,
                             lastDetectedLabel = verdict?.labelSummary ?: localType.displayZh
                         )
                     }
-                    updateNotification("监测中 · 今晚已捕获 ${_monitorState.value.clipsCapturedTonight} 条（最近：${localType.displayZh}）")
+                    updateNotification("监测中 · 今晚已捕获 $savedNow 条（最近：${localType.displayZh}）")
+                }.onFailure { err ->
+                    encodeFailCount.incrementAndGet()
+                    _monitorState.update {
+                        it.copy(errorMessage = "音频编码保存失败：${err.message ?: err.javaClass.simpleName}")
+                    }
                 }
             }
         }
@@ -247,19 +259,44 @@ class NightAudioMonitorService : Service() {
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun runAudioCaptureLoop(sensitivity: SnoreSensitivity, maxHours: Int) {
+    private suspend fun runAudioCaptureLoop(
+        delayMinutes: Int,
+        sensitivity: SnoreSensitivity,
+        maxHours: Int,
+        yamnetReady: Boolean
+    ) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        val prefs = (application as SleepPulseApp).container.prefs
         val minBufBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE_HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
         val bufferSizeBytes = maxOf(minBufBytes * 2, FRAME_SAMPLES * 2 * 4)
-        val audioRecord = createBestAudioRecord(bufferSizeBytes)
+
+        var sourceIndex = 0
+        var activePair = createAudioRecordFromIndex(bufferSizeBytes, sourceIndex)
             ?: throw IllegalStateException("无法初始化麦克风 AudioRecord（可能被其他应用占用）")
+        var audioRecord = activePair.first
+        var activeSource = activePair.second
+        sourceIndex = activePair.third
+
+        _monitorState.update { it.copy(micSourceLabel = activeSource.label) }
 
         val ringBuffer = PcmRingBuffer(APNEA_PRE_ROLL_SAMPLES) // 15s circular buffer (480 KB)
-        val detector = SnoreDetector(SAMPLE_RATE_HZ, sensitivity, requiredConsecutiveTriggerFrames = 3)
+        val detector = SnoreDetector(SAMPLE_RATE_HZ, sensitivity, requiredConsecutiveTriggerFrames = 2)
         val frameBuf = ShortArray(FRAME_SAMPLES)
-        val clipBuffer = ShortArray(MAX_APNEA_CLIP_SAMPLES) // Reusable buffer (no 3MB churn per clip!)
+        val clipBuffer = ShortArray(MAX_APNEA_CLIP_SAMPLES)
+
+        val sessionStartWallMs = System.currentTimeMillis()
+        val sessionStartElapsedMs = SystemClock.elapsedRealtime()
+        val captureEnableElapsedMs = sessionStartElapsedMs + delayMinutes * 60_000L
+        val deadlineElapsedMs = captureEnableElapsedMs + maxHours * 3600_000L
+
+        var delayFinishedNotified = delayMinutes <= 0
+        var lastCountdownNotifMin = -1
+        var lastHeartbeatElapsedMs = sessionStartElapsedMs
+        var maxDbSeen = -96f
+        var silentFramesStreak = 0
+        var micSilencedWarning = false
 
         var capturing = false
         var clipTargetMax = MAX_NORMAL_CLIP_SAMPLES
@@ -270,42 +307,120 @@ class NightAudioMonitorService : Service() {
         var clipDbFrames = 0
         var clipApneaPauseSec: Int? = null
         var quietTailFrames = 0
-        val deadlineMs = System.currentTimeMillis() + maxHours * 3600_000L
+
+        fun persistHeartbeat(stopNote: String?) {
+            val nowWallMs = System.currentTimeMillis()
+            val runMin = ((SystemClock.elapsedRealtime() - sessionStartElapsedMs) / 60_000L).toInt().coerceAtLeast(0)
+            val startStr = TIME_FMT.format(Instant.ofEpochMilli(sessionStartWallMs))
+            val endStr = TIME_FMT.format(Instant.ofEpochMilli(nowWallMs))
+            val durStr = if (runMin >= 60) "${runMin / 60}h${runMin % 60}m" else "${runMin}分钟"
+            val micHealth = if (micSilencedWarning && maxDbSeen <= -90f) {
+                "⚠️ 麦克风被系统静音（请关闭后台录音限制或检查隐私开关）"
+            } else {
+                "麦克风正常（${activeSource.label}，底噪 ${detector.noiseFloorDb.roundToInt()} dB，峰值 ${maxDbSeen.roundToInt()} dB）"
+            }
+            val stats = "触发 ${dspTriggerCount.get()} 次，过滤杂音 ${yamnetDiscardCount.get()} 条，保存 ${savedClipCount.get()} 条" +
+                if (encodeFailCount.get() > 0) "（编码失败 ${encodeFailCount.get()}）" else ""
+            val suffix = stopNote?.let { " · $it" } ?: "（进行中/如意外中止可能被系统省电杀后台）"
+            prefs.setLastMonitorSummary("上次监测（$startStr~$endStr · $durStr）：$micHealth；$stats$suffix")
+        }
 
         try {
             audioRecord.startRecording()
-            while (serviceScope.isActive && System.currentTimeMillis() < deadlineMs) {
+            persistHeartbeat(null)
+
+            while (serviceScope.isActive && SystemClock.elapsedRealtime() < deadlineElapsedMs) {
                 val read = audioRecord.read(frameBuf, 0, FRAME_SAMPLES)
-                if (read <= 0) { delay(50); continue }
+                if (read <= 0) {
+                    delay(50)
+                    continue
+                }
 
-                val nowMs = System.currentTimeMillis()
+                val nowElapsedMs = SystemClock.elapsedRealtime()
+                val nowWallMs = System.currentTimeMillis()
                 val analysis = detector.analyzeFrame(frameBuf, read)
+                if (analysis.rmsDb > maxDbSeen) maxDbSeen = analysis.rmsDb
 
-                // Zero background GC churn: only emit 150ms waveform updates when UI is actively subscribed!
+                // Auto-detect Android background-silenced or dead audio source (20 consecutive -96dB frames ~= 3s)
+                if (analysis.rmsDb <= -95f) {
+                    silentFramesStreak++
+                    if (silentFramesStreak == 20) {
+                        val nextPair = createAudioRecordFromIndex(bufferSizeBytes, sourceIndex + 1)
+                        if (nextPair != null) {
+                            runCatching { audioRecord.stop() }
+                            runCatching { audioRecord.release() }
+                            audioRecord = nextPair.first
+                            activeSource = nextPair.second
+                            sourceIndex = nextPair.third
+                            audioRecord.startRecording()
+                            silentFramesStreak = 0
+                            _monitorState.update { it.copy(micSourceLabel = activeSource.label) }
+                        } else {
+                            micSilencedWarning = true
+                        }
+                    }
+                } else {
+                    silentFramesStreak = 0
+                    micSilencedWarning = false
+                }
+
+                val waitingDelay = nowElapsedMs < captureEnableElapsedMs
+                val remainingSec = if (waitingDelay) ((captureEnableElapsedMs - nowElapsedMs + 999L) / 1000L).toInt() else 0
+
+                if (waitingDelay) {
+                    val remMin = (remainingSec + 59) / 60
+                    if (remMin != lastCountdownNotifMin) {
+                        lastCountdownNotifMin = remMin
+                        updateNotification("麦克风已预热 · 延迟开录还剩 $remMin 分钟（当前 ${analysis.rmsDb.roundToInt()} dB）")
+                    }
+                } else if (!delayFinishedNotified) {
+                    delayFinishedNotified = true
+                    _monitorState.update { it.copy(isWaitingDelay = false, delayRemainingSec = 0) }
+                    updateNotification(
+                        if (yamnetReady) "YAMNet 神经网络 + DSP 监测中（${activeSource.label} · 自动过滤杂音）"
+                        else "低功耗频谱 DSP 监测中（${activeSource.label}）"
+                    )
+                }
+
+                // Emit live dB & waveform whenever UI is subscribed (including during bedtime delay so user sees mic is alive!)
                 if (_monitorState.subscriptionCount.value > 0) {
                     val normLevel = detector.normalizeDbForWaveform(analysis.rmsDb)
                     _monitorState.update { prev ->
                         prev.copy(
+                            isWaitingDelay = waitingDelay,
+                            delayRemainingSec = remainingSec,
                             currentRmsDb = analysis.rmsDb,
                             noiseFloorDb = analysis.noiseFloorDb,
                             recentWaveformLevels = prev.recentWaveformLevels.drop(1) + normLevel,
-                            isRecordingClip = capturing
+                            isRecordingClip = capturing,
+                            micSourceLabel = activeSource.label,
+                            errorMessage = if (micSilencedWarning) "系统当前向麦克风返回静音，请检查手机隐私/省电后台限制" else prev.errorMessage
                         )
                     }
                 }
 
-                // Always keep ring buffer fed so back-to-back events never lose pre-roll!
+                // Keep ring buffer fed even in final seconds of countdown so first post-delay snore has full pre-roll
                 ringBuffer.write(frameBuf, read)
+
+                // Persist overnight heartbeat every 2 minutes
+                if (nowElapsedMs - lastHeartbeatElapsedMs >= 120_000L) {
+                    lastHeartbeatElapsedMs = nowElapsedMs
+                    persistHeartbeat(null)
+                }
+
+                // Suppress clip triggers during bedtime delay countdown (mic stays hot & noise floor adapts!)
+                if (waitingDelay) continue
 
                 if (!capturing) {
                     if (analysis.triggerFired) {
+                        dspTriggerCount.incrementAndGet()
                         val isApneaTrigger = analysis.apneaPauseSecDetected != null
                         val wantPreSamples = if (isApneaTrigger) APNEA_PRE_ROLL_SAMPLES else NORMAL_PRE_ROLL_SAMPLES
                         val takeLen = ringBuffer.copyTailInto(clipBuffer, wantPreSamples)
 
                         clipSampleCount = takeLen
                         clipTargetMax = if (isApneaTrigger) MAX_APNEA_CLIP_SAMPLES else MAX_NORMAL_CLIP_SAMPLES
-                        clipStartMs = nowMs - (takeLen.toLong() * 1000L) / SAMPLE_RATE_HZ
+                        clipStartMs = nowWallMs - (takeLen.toLong() * 1000L) / SAMPLE_RATE_HZ
                         clipPeakDb = analysis.rmsDb
                         clipDbSum = analysis.rmsDb.toDouble()
                         clipDbFrames = 1
@@ -333,26 +448,40 @@ class NightAudioMonitorService : Service() {
                     if (reachedMax || reachedMinAndQuiet) {
                         val pcmCopy = clipBuffer.copyOf(clipSampleCount)
                         val avgDb = (clipDbSum / clipDbFrames.coerceAtLeast(1)).toFloat()
-                        clipQueue.trySend(CapturedClipJob(pcmCopy, clipStartMs, nowMs, clipPeakDb, avgDb, clipApneaPauseSec))
+                        clipQueue.trySend(CapturedClipJob(pcmCopy, clipStartMs, nowWallMs, clipPeakDb, avgDb, clipApneaPauseSec))
                         capturing = false
                     }
                 }
             }
-            if (System.currentTimeMillis() >= deadlineMs) stopMonitoringAndSelf()
+
+            if (SystemClock.elapsedRealtime() >= deadlineElapsedMs) {
+                persistHeartbeat("已达 ${maxHours}h 自动停止上限")
+                stopMonitoringAndSelf(null)
+            }
         } finally {
+            if (SystemClock.elapsedRealtime() < deadlineElapsedMs) {
+                persistHeartbeat("已结束")
+            }
             runCatching { audioRecord.stop() }
             runCatching { audioRecord.release() }
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun createBestAudioRecord(bufferSizeBytes: Int): AudioRecord? {
-        val sources = listOf(MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.MIC)
-        for (src in sources) {
+    private fun createAudioRecordFromIndex(bufferSizeBytes: Int, startIndex: Int): Triple<AudioRecord, AudioSourceOption, Int>? {
+        val sources = listOf(
+            AudioSourceOption(MediaRecorder.AudioSource.MIC, "标准 MIC"),
+            AudioSourceOption(MediaRecorder.AudioSource.VOICE_RECOGNITION, "语音 MIC"),
+            AudioSourceOption(MediaRecorder.AudioSource.UNPROCESSED, "原始 PCM")
+        )
+        for (idx in startIndex until sources.size) {
+            val opt = sources[idx]
             val rec = runCatching {
-                AudioRecord(src, SAMPLE_RATE_HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSizeBytes)
+                AudioRecord(opt.source, SAMPLE_RATE_HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSizeBytes)
             }.getOrNull()
-            if (rec != null && rec.state == AudioRecord.STATE_INITIALIZED) return rec
+            if (rec != null && rec.state == AudioRecord.STATE_INITIALIZED) {
+                return Triple(rec, opt, idx)
+            }
             runCatching { rec?.release() }
         }
         return null
@@ -413,7 +542,7 @@ class NightAudioMonitorService : Service() {
         nm.notify(NOTIFICATION_ID, buildNotification(contentText))
     }
 
-    private fun stopMonitoringAndSelf() {
+    private fun stopMonitoringAndSelf(reason: String?) {
         monitorJob?.cancel(); monitorJob = null
         releaseWakeLock()
         _monitorState.update { it.copy(isRunning = false, isWaitingDelay = false, isRecordingClip = false, delayRemainingSec = 0) }
@@ -445,10 +574,12 @@ class NightAudioMonitorService : Service() {
         private const val FRAME_SAMPLES = 2_400             // 150 ms frame
         private const val NORMAL_PRE_ROLL_SAMPLES = 16_000 * 5
         private const val APNEA_PRE_ROLL_SAMPLES = 16_000 * 15
-        private const val MIN_CLIP_SAMPLES = 16_000 * 15
+        private const val MIN_CLIP_SAMPLES = 16_000 * 12
         private const val MAX_NORMAL_CLIP_SAMPLES = 16_000 * 28
         private const val MAX_APNEA_CLIP_SAMPLES = 16_000 * 42
-        private const val QUIET_TAIL_FRAMES = 26
+        private const val QUIET_TAIL_FRAMES = 22
+
+        private val TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault())
 
         private val _monitorState = MutableStateFlow(AudioMonitorState())
         val monitorState: StateFlow<AudioMonitorState> = _monitorState.asStateFlow()

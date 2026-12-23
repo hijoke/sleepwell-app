@@ -200,8 +200,13 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(10.dp))
                     Surface(shape = RoundedCornerShape(12.dp), color = c.surfaceSage, modifier = Modifier.fillMaxWidth()) {
+                        val backupHint = if (settings.backupAiProvidersCount > 0) {
+                            "\n⚡ 全模型无缝切换已开启：同渠道全部模型自动轮询 + ${settings.backupAiProvidersCount} 个备用渠道跨平台热备。"
+                        } else {
+                            "\n⚡ 全模型无缝切换已开启：高峰 503/429 自动轮询同渠道所有模型；多填任意 1 个其他渠道 Key 即可开启跨平台热备。"
+                        }
                         Text(
-                            text = "${selectedProvider.displayZh}\n${selectedProvider.helperTipZh}",
+                            text = "${selectedProvider.displayZh}\n${selectedProvider.helperTipZh}$backupHint",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.inkPrimary,
                             modifier = Modifier.padding(10.dp)

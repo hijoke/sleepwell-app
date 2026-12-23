@@ -26,27 +26,41 @@ enum class AiProvider(
         displayZh = "Gemini · Cloudflare 代理（推荐）",
         shortZh = "Gemini 代理",
         defaultBaseUrl = "",
-        defaultModel = "gemini-3.5-flash-lite",
-        presetModels = listOf("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"),
+        defaultModel = "gemini-2.5-flash",
+        presetModels = listOf(
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-3.5-flash-lite",
+            "gemini-3.6-flash",
+            "gemini-3.8-flash",
+            "gemini-2.5-pro"
+        ),
         supportsMultimodalAudio = true,
         usesOpenAiProtocol = false,
         keyLabelZh = "Worker X-App-Auth-Token",
         baseUrlLabelZh = "Cloudflare Worker 地址（HTTPS）",
         baseUrlPlaceholder = "https://sleepwell-proxy.your-subdomain.workers.dev",
-        helperTipZh = "国内直连稳定、支持云端听鼾声复核，且手机端零暴露 Gemini API Key。"
+        helperTipZh = "国内直连稳定、支持云端听鼾声复核；遇到高峰 503/429 时会自动无缝切换同系列全部可用模型。"
     ),
     GEMINI_DIRECT(
         displayZh = "Google Gemini 官方直连",
         shortZh = "Gemini 直连",
         defaultBaseUrl = "https://generativelanguage.googleapis.com",
-        defaultModel = "gemini-3.5-flash-lite",
-        presetModels = listOf("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"),
+        defaultModel = "gemini-2.5-flash",
+        presetModels = listOf(
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-3.5-flash-lite",
+            "gemini-3.6-flash",
+            "gemini-3.8-flash",
+            "gemini-2.5-pro"
+        ),
         supportsMultimodalAudio = true,
         usesOpenAiProtocol = false,
         keyLabelZh = "Google AI Studio API Key",
         baseUrlLabelZh = "Gemini API Base URL",
         baseUrlPlaceholder = "https://generativelanguage.googleapis.com",
-        helperTipZh = "填写自己的 Google AI Studio Key，原生支持听鼾声音频（大陆环境需自备代理网络）。"
+        helperTipZh = "填写自己的 Google AI Studio Key，原生支持听鼾声音频与全模型自动热备切换。"
     ),
     DEEPSEEK(
         displayZh = "DeepSeek 深度求索",
