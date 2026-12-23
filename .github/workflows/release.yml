@@ -1,0 +1,152 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v2.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build, Sign & Publish Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=Sleepwell-${TAG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js 22 & run Worker tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run Worker tests
+        working-directory: worker
+        run: npm test
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Run Android unit tests
+        working-directory: android-app
+        run: gradle testDebugUnitTest --console=plain
+
+      - name: Prepare release signing keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.SLEEPWELL_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.SLEEPWELL_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SLEEPWELL_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SLEEPWELL_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="/tmp/sleepwell-release.jks"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+            echo "mode=custom" >> "$GITHUB_OUTPUT"
+          else
+            STORE_PASS="sleepwell-ci-release-key"
+            KEY_ALIAS="sleepwell"
+            KEY_PASS="sleepwell-ci-release-key"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=Sleepwell Open Source, OU=Community, O=Sleepwell, L=Beijing, C=CN"
+            echo "mode=ci-generated" >> "$GITHUB_OUTPUT"
+          fi
+          echo "SLEEPWELL_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+          echo "SLEEPWELL_KEYSTORE_PASSWORD=${STORE_PASS}" >> "$GITHUB_ENV"
+          echo "SLEEPWELL_KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
+          echo "SLEEPWELL_KEY_PASSWORD=${KEY_PASS}" >> "$GITHUB_ENV"
+
+      - name: Assemble signed Release APK
+        working-directory: android-app
+        run: gradle assembleRelease --console=plain
+
+      - name: Verify APK signature & compute SHA-256
+        id: verify
+        run: |
+          APK_SRC="android-app/app/build/outputs/apk/release/app-release.apk"
+          APK_OUT="/tmp/${{ steps.meta.outputs.apk_name }}"
+          cp "$APK_SRC" "$APK_OUT"
+
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDK_DIR/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose "$APK_OUT"
+
+          SHA256=$(sha256sum "$APK_OUT" | awk '{print $1}')
+          SIZE_MB=$(awk -v s="$(stat -c%s "$APK_OUT")" 'BEGIN { printf "%.1f", s / 1048576 }')
+          echo "${SHA256}  ${{ steps.meta.outputs.apk_name }}" > /tmp/SHA256SUMS.txt
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "size_mb=${SIZE_MB}" >> "$GITHUB_OUTPUT"
+          echo "apk_out=${APK_OUT}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          APK_NAME="${{ steps.meta.outputs.apk_name }}"
+          SHA256="${{ steps.verify.outputs.sha256 }}"
+          SIZE_MB="${{ steps.verify.outputs.size_mb }}"
+
+          cat <<EOF > /tmp/release-notes.md
+          ## 佳眠 Sleepwell ${TAG} 开源正式版
+
+          专为佳明手表打造的本地优先开源睡眠教练，MIT 协议正式开源（由 GitHub Actions 自动从开源源码构建签名发布）。
+
+          ### 核心亮点
+          - **端侧 YAMNet 鼾声与呼吸停顿监测**：零上传，本地 512-FFT 门控 + Google YAMNet LiteRT 离线识别，精准区分鼾声与风扇/空调噪音；新增「打鼾 → ≥10 秒静默 → 喘息」呼吸停顿状态机与 13 维 MFCC 声纹匹配。
+          - **AI 反哺校准本地分析引擎**：综合 5–30 天佳明体征、主观体感与睡前标签，由 AI 定期审校并安全写入本地受限生理阈值与个人规律，离线分析越用越准。
+          - **7 大 AI 接口自由切换 + 流式输出**：原生支持 Cloudflare Gemini 代理、Gemini 直连、DeepSeek、通义千问 Qwen、MiniMax、OpenAI 与自定义 OpenAI 兼容接口，支持 SSE 流式逐字回复。
+          - **专业睡眠科学引擎**：0–100 综合准备度、症状雷达（体温/RHR/HRV/呼吸异常预警）、3 点平滑夜间心率形态、指数衰减睡眠债、作息规律度 SRI 与 ODI3 筛查。
+          - **昼夜双主题 & 丝滑体验**：白天暖纸护眼 + 夜间自动 OLED 纯黑模式，睡眠分期 × 心率 × 鼾声三轨叠加图支持手指滑动查看；修复首页演示数据串台、追问框输入法遮挡与设置页提醒按钮拥挤问题。
+          - **安全加固 & 体积瘦身 49%**：Android Keystore 硬件 AES-256-GCM 加密凭证、导出自动脱敏、防 ZIP 炸弹；仅保留真机 ARM ABI，安装包瘦身至 **${SIZE_MB} MB**。
+
+          ### 安装与老版本升级提示
+          - 从早期内部测试版（v1.0.x）升级时，如系统提示**签名不一致**：请先在旧版「设置 → 数据备份与恢复」导出备份文件，再卸载旧版并安装 \`${APK_NAME}\`，最后导入备份即可完整保留历史数据。
+          - 安装包文件：\`${APK_NAME}\`（${SIZE_MB} MB）
+          - SHA-256：\`${SHA256}\`
+
+          > 免责声明：本应用仅作个人睡眠与健康趋势参考，不构成医疗诊断或治疗建议。
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${{ steps.verify.outputs.apk_out }}" /tmp/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "佳眠 Sleepwell ${TAG} 开源正式版" --notes-file /tmp/release-notes.md
+          else
+            gh release create "$TAG" "${{ steps.verify.outputs.apk_out }}" /tmp/SHA256SUMS.txt \
+              --title "佳眠 Sleepwell ${TAG} 开源正式版" \
+              --notes-file /tmp/release-notes.md
+          fi
